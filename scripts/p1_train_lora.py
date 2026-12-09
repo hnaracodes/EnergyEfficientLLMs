@@ -20,6 +20,8 @@ idle readings (qtrace.energy.measure_idle_watts over window_s, each after settle
 side): none_w before the model is loaded, subtracted from whole_run, and loaded_w with the model and adapter on the
 GPU before step 1, subtracted from train_loop (owner review on #15). Without a CUDA device NVML is not read: the
 joules and both readings are null and null_reason says why.
+On MPS, qtrace.mps_long's long-context patches are installed before the model loads (16K-48K token episodes;
+the settings are in train_meta.json's kernels.mps_long). CUDA and CPU runs are unchanged.
 """
 
 import argparse
@@ -32,7 +34,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from qtrace import sft
+from qtrace import mps_long, sft
 from qtrace.common import load_config
 from qtrace.energy import EnergyMeter, measure_idle_watts
 from qtrace.models import pick_device
@@ -99,6 +101,8 @@ def main(argv=None):
     print(f"{len(examples)} runs, {len(plan)} steps, {report}")
 
     device = args.device or pick_device()
+    if device == "mps":  # long-context patches and allocator watermarks, before the first MPS tensor
+        kernels["mps_long"] = mps_long.install()
     dtype = torch.float32 if device == "cpu" else torch.bfloat16
     sft.base_f32_tensors(model_path)  # the save_merged check, run before the GPU hours instead of after them
     none_w = idle_reading()  # before the model is loaded: nothing resident, the whole_run baseline
